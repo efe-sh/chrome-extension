@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Efe</title>
+  <style>
+    body { font: 13px/1.4 system-ui, sans-serif; margin: 0; padding: 14px; width: 300px; color: #e6e6e6; background: #161616; }
+    h1 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #5c5c5c; display: inline-block; }
+    .dot.on { background: #3ddc84; }
+    label { display: block; color: #8a8a8a; margin: 10px 0 4px; font-size: 12px; }
+    input { width: 100%; box-sizing: border-box; background: #0f0f0f; color: #e6e6e6; border: 1px solid #262626; border-radius: 6px; padding: 7px 8px; font: 12px ui-monospace, monospace; }
+    button { margin-top: 10px; width: 100%; background: #f5a524; color: #1a1200; border: 0; border-radius: 6px; padding: 8px; font-weight: 600; cursor: pointer; }
+    .detail { color: #8a8a8a; font-size: 12px; margin-top: 8px; min-height: 16px; }
+    .help { color: #5c5c5c; font-size: 11px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1><span id="dot" class="dot"></span> Efe</h1>
+  <label for="code">connection code (Efe → Settings → Chrome extension)</label>
+  <input id="code" placeholder="e.g. 52314:aOixu…" autocomplete="off" spellcheck="false">
+  <button id="save">connect</button>
+  <div id="detail" class="detail"></div>
+  <div class="help">The extension only connects to Efe on this machine (127.0.0.1). The agent browses in its own window and never touches your tabs.</div>
+  <script src="popup.js"></script>
+</body>
+</html>

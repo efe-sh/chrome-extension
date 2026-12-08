@@ -1,0 +1,125 @@
+# Efe Chrome Local
+
+The Chrome extension of [Efe](https://efe.sh), a local workspace that runs coding agents on your computer.
+
+With this extension, Efe's agents browse in **your own Chrome**, with the sessions you are already signed in to: an admin dashboard, a staging site, a page behind your company login. Without it, Efe uses a separate Chrome in the background with its own empty profile, so the agent can't get past a sign-in page.
+
+This repository is the open-source build, named **Efe Chrome Local**. The Chrome Web Store has the same code under the name **Efe**. Install whichever you trust; both connect to Efe the same way. Install only one of them: two extensions with the same connection code take the connection from each other.
+
+The whole extension is the few files in this repository (about 250 lines of JavaScript). You can read all of it.
+
+## Install
+
+**From the Chrome Web Store:** the easiest way, and it updates itself. *(Link coming once the listing is approved.)*
+
+**From this repository:**
+
+1. Download this repository (Code → Download ZIP, or a release) and unzip it.
+2. Open `chrome://extensions` in Chrome.
+3. Turn on **Developer mode** (top right).
+4. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
+5. Pin the extension: the puzzle icon in Chrome's toolbar → the pin next to Efe Chrome Local.
+
+The Efe desktop app also carries this extension: Settings → search for "Chrome extension" → **Prepare the extension** writes the same files to `~/.efe/chrome-extension/` for Load unpacked.
+
+An extension loaded this way doesn't update itself: download the new version and click ↻ on its card in `chrome://extensions`.
+
+## Connect
+
+1. Open Efe → Settings → search for "Chrome extension". It shows a **connection code** like `52314:aOix…`.
+2. Click the extension's icon in Chrome's toolbar, paste the code and click **connect**.
+3. The dot turns green and shows `daemon :<port>`.
+
+The code is the port and access token of the Efe app on this computer. It changes when Efe restarts; paste the new one then.
+
+## How it works
+
+```
+ Efe agent ──tool call──▶ Efe app (127.0.0.1) ──WebSocket──▶ extension ──chrome.debugger──▶ its own tab
+            ◀─ page text, ◀───────────────────── results, ◀─────────────── events ◀────────┘
+               screenshot                       events
+```
+
+1. The agent calls one of Efe's browser tools: open a page, go back, read it, click, drag, type, scroll, run a script on the page, take a screenshot, or save a file from the page into the agent's project folder.
+2. The Efe app turns that into [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/) commands and sends them to the extension over a WebSocket on `127.0.0.1`.
+3. The extension opens **one tab in a separate, unfocused window** the first time it is needed, attaches `chrome.debugger` to that tab and runs the commands there. Your own windows and tabs are left alone.
+4. Results and page events go back the same way. Efe shows the tab as a live view in its side panel; clicking the view brings the tab to the front.
+
+Chrome shows a yellow bar on that tab saying a debugger is attached: that is this extension. Closing the bar or the tab ends the session; the agent's next step opens a new tab.
+
+The extension reconnects by itself when Efe restarts or Chrome suspends it (a 30-second alarm, backing off up to 15 seconds between tries).
+
+### Protocol
+
+JSON text frames on `ws://127.0.0.1:<port>/ext?v=2&n=<nonce>`.
+
+**First, each side proves it knows the token, without sending it.** The token is the second half of the connection code; it never leaves the computer and never travels over the connection.
+
+1. The extension connects with a fresh random nonce `n` (32 bytes, hex).
+2. Efe answers `{"auth":"server","nonce":m,"proof":HMAC(token, "efe-ext-server:" + n)}`.
+3. The extension checks the proof. If it is wrong, the extension closes the connection and obeys nothing: whatever answered on that port is not your Efe (for example, another program took the port while Efe was closed).
+4. The extension answers `{"auth":"client","proof":HMAC(token, "efe-ext-client:" + m)}`, and Efe checks it the same way.
+
+HMAC is HMAC-SHA256, written in hex, compared in constant time. Only then do commands flow:
+
+From Efe to the extension:
+
+| Message | What it does |
+|---|---|
+| `{"id":n,"cmd":"ensure_tab","create":true}` | Returns the extension's tab, opening it (in its own window) if needed: `{"tabId":t}` |
+| `{"id":n,"cmd":"cdp","tabId":t,"method":"…","params":{…}}` | Runs a DevTools Protocol command in the tab |
+| `{"id":n,"cmd":"capture","tabId":t}` | JPEG of the tab's visible area (fallback screenshot) |
+| `{"id":n,"cmd":"focus","tabId":t}` | Brings the tab's window to the front |
+| `{"id":n,"cmd":"close_tab","tabId":t}` | Detaches and closes the tab |
+| `{"cmd":"ping"}` | Keeps the service worker awake |
+
+From the extension to Efe:
+
+| Message | Meaning |
+|---|---|
+| `{"id":n,"ok":{…}}` / `{"id":n,"err":"…"}` | The answer to command `n` |
+| `{"event":"cdp","tabId":t,"method":"…","params":{…}}` | A DevTools Protocol event from the tab |
+| `{"event":"detached","tabId":t}` | The debugger was detached or the tab closed |
+| `{"event":"hello","info":"…"}` | Sent on connect: the extension and Chrome versions |
+
+## Privacy and security
+
+- It connects **only to `127.0.0.1`**, to the Efe app on the same computer. There is no Efe server in between, and the extension sends nothing anywhere else.
+- Before it obeys anything, Efe has to prove it knows the extension's key (the connection code's token), and the extension proves it in turn. The key itself is never sent. A program that takes Efe's port while Efe is closed is refused. The key is the extension's own: it can't be used to control Efe.
+- It carries out commands only in the one tab it opened itself, in its own window. A command for any other tab is refused.
+- No analytics, no advertising, no remote code.
+- What the agent reads from a page (its text, a screenshot) goes to the Efe app, which gives it to the agent you chose there. That agent sends it to its own model provider, like the rest of what you ask it to work on.
+
+Efe's privacy policy: <https://efe.sh/en/privacy>.
+
+### Permissions
+
+When you install it, Chrome warns that the extension can **"Read and change all your data on all websites"** and **"Access the page debugger backend"**. That is what these permissions allow in principle, and it is why the extension is small and public: you can check what it really does.
+
+What it does with them:
+
+- It opens **one tab of its own**, in a separate window, and drives only that tab. It refuses commands for any other tab, so it can't reach the tabs you work in.
+- In that tab, the agent can do what you could do there yourself, with your sign-ins: open pages, read them, click, type, run a script. Through the debugger it can also see that tab's data, such as the cookies of the site open in it.
+- It does **not** read your history, bookmarks, saved passwords, downloads or other extensions, and it has no permission to.
+- It does nothing until Efe on this computer has proven it knows the key, and only when Efe asks.
+
+| Permission | Why |
+|---|---|
+| `debugger` | To drive the agent's tab through the DevTools Protocol: navigate, read, click, type, scroll, run a script, screenshot. It is attached only to the extension's own tab. |
+| `tabs` | To open that tab in its own window, check it still exists, bring it to the front when you click Efe's live view, capture it, and close it. |
+| `storage` | To keep the connection code and the connection status shown in the popup. |
+| `alarms` | To wake up every 30 seconds and reconnect to Efe after Chrome suspends the extension or Efe restarts. |
+| `<all_urls>` | The agent has to open whatever page you ask it to work on (localhost, staging, a dashboard, any public site), which can't be known in advance. |
+
+## Files
+
+| File | What it is |
+|---|---|
+| `manifest.json` | Manifest V3 |
+| `background.js` | The service worker: the WebSocket to Efe, the tab, `chrome.debugger` |
+| `popup.html`, `popup.js` | The toolbar popup: connection code and status |
+| `icons/` | Icons |
+
+## License
+
+[MIT](LICENSE)
