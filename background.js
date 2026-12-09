@@ -9,7 +9,12 @@
 // Before obeying anything, the daemon must prove it knows the token (HMAC of
 // this connection's nonce), and the extension proves it in turn; the token is
 // never sent. A program listening on the port while Efe is closed is refused.
-// Commands are carried out only in the extension's own tab.
+// Commands are carried out only in the extension's own tab, or in the one tab the user
+// handed over from the popup ("Let Efe use this tab"); that tab is never closed by Efe.
+//
+// If another Efe extension in this Chrome (the store's Efe and Efe Chrome Local
+// hold the same code) connects, Efe tells this one it was replaced; it then
+// stands by instead of reconnecting, until "connect" in its popup is pressed.
 //
 // Protocol: README.md (github.com/efe-sh/chrome-extension); in Efe, the header
 // of crates/daemon/src/ext.rs.
@@ -18,8 +23,10 @@ let ws = null;
 let tabId = null;      // the efe tab
 let windowId = null;   // its window
 let attached = false;  // is chrome.debugger attached
+let adopted = false;   // the efe tab is one of the user's, handed over from the popup
 let backoff = 1000;
 let refused = false;   // the last connection failed the check
+const STANDBY = 'another Efe extension in this Chrome is connected; press connect to use this one';
 let status = { connected: false, detail: 'not connected' };
 
 function setStatus(connected, detail) {
@@ -60,6 +67,8 @@ function sameText(a, b) {
 
 async function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  // Replaced by another extension: stay off until the user presses connect here.
+  if ((await chrome.storage.local.get('standby')).standby) { setStatus(false, STANDBY); return; }
   const cfg = await config();
   if (!cfg) { setStatus(false, 'no connection code entered'); return; }
   const mine = randomHex(32);
@@ -76,25 +85,33 @@ async function connect() {
   sock.onmessage = (ev) => {
     queue = queue.then(async () => {
       const msg = JSON.parse(ev.data);
-      if (trusted) return handle(msg);
+      if (trusted) {
+        if (msg.cmd !== 'replaced') return handle(msg);
+        if (ws !== sock) return; // an old connection of ours, already left
+        await chrome.storage.local.set({ standby: true });
+        sock.close();
+        return;
+      }
       if (msg.auth === 'server' && sameText(msg.proof, await proof(cfg.token, 'server', mine))) {
         trusted = true;
         backoff = 1000;
         sock.send(JSON.stringify({ auth: 'client', proof: await proof(cfg.token, 'client', String(msg.nonce)) }));
         setStatus(true, `daemon :${cfg.port}`);
-        send({ event: 'hello', info: `efe extension ${chrome.runtime.getManifest().version} · ${navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/)?.[0] || 'Chrome'}` });
+        send({ event: 'hello', can: ['replaced'], info: `efe extension ${chrome.runtime.getManifest().version} · ${navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/)?.[0] || 'Chrome'}` });
       } else {
         refused = true;
         sock.close();
       }
     }).catch(() => {});
   };
-  sock.onclose = () => {
+  sock.onclose = async () => {
+    if (ws !== sock) return; // a newer connection of ours took its place
+    ws = null;
+    if ((await chrome.storage.local.get('standby')).standby) { setStatus(false, STANDBY); return; }
     setStatus(false, refused
       ? 'refused: this is not your Efe (the code is stale, or another program uses that port)'
       : 'daemon is down or the code is stale');
     refused = false;
-    if (ws === sock) ws = null;
     scheduleReconnect();
   };
   sock.onerror = () => { /* onclose follows */ };
@@ -129,10 +146,15 @@ async function run(msg) {
       return chrome.debugger.sendCommand({ tabId: id }, msg.method, msg.params || {});
     }
     case 'capture': {
-      // The visible tab in the background window; fallback when the debugger can't capture.
-      const tab = await chrome.tabs.get(own(msg.tabId));
-      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 55 });
-      return { jpeg: dataUrl.split(',')[1] || '' };
+      // Fallback when the debugger can't capture (a tab not shown in its window): show it
+      // in the extension's own window (the user's windows and focus are left alone) and
+      // capture again through the debugger. No host permission needed for this
+      // (captureVisibleTab would need <all_urls>, which the store asked us to drop).
+      const id = own(msg.tabId);
+      await chrome.tabs.update(id, { active: true });
+      await ensureAttached(id);
+      const shot = await chrome.debugger.sendCommand({ tabId: id }, 'Page.captureScreenshot', { format: 'jpeg', quality: 55 });
+      return { jpeg: shot.data || '' };
     }
     case 'focus': {
       const id = own(msg.tabId);
@@ -144,6 +166,8 @@ async function run(msg) {
     case 'close_tab': {
       if (tabId == null || msg.tabId !== tabId) return {}; // already gone, or not ours
       await detach(msg.tabId);
+      // The user's own tab stays open: Efe only lets go of it.
+      if (adopted) { await release(); return {}; }
       try { await chrome.tabs.remove(msg.tabId); } catch (_) {}
       if (msg.tabId === tabId) { tabId = null; windowId = null; }
       return {};
@@ -167,7 +191,8 @@ async function ensureTab(create) {
     await ensureAttached(tabId);
     return { tabId };
   }
-  tabId = null; attached = false;
+  tabId = null; attached = false; adopted = false;
+  chrome.storage.local.remove('adopted');
   if (!create) throw new Error('efe tab is closed; reopen it with browser_navigate');
   // Its own unfocused window: the window the user is working in is not disturbed.
   const win = await chrome.windows.create({ url: 'about:blank', focused: false, width: 1280, height: 900, type: 'normal' });
@@ -204,18 +229,54 @@ chrome.debugger.onDetach.addListener((source) => {
 });
 
 chrome.tabs.onRemoved.addListener((id) => {
-  if (id === tabId) { tabId = null; attached = false; send({ event: 'detached', tabId: id }); }
+  if (id === tabId) {
+    tabId = null; attached = false; adopted = false;
+    chrome.storage.local.remove('adopted');
+    send({ event: 'detached', tabId: id });
+  }
 });
+
+// "Let Efe use this tab" (the popup, a click of the user's): the agent works in that tab,
+// with what it shows, instead of its own window. The tab Efe had is let go (closed if it
+// was Efe's own window's); Efe picks the new one up at its next step.
+async function adopt(id) {
+  const old = tabId;
+  const oldWasOurs = old != null && !adopted;
+  if (old != null && old !== id) {
+    await detach(old);
+    if (oldWasOurs) { try { await chrome.tabs.remove(old); } catch (_) {} }
+  }
+  const tab = await chrome.tabs.get(id);
+  tabId = id; windowId = tab.windowId; adopted = true; attached = false;
+  await ensureAttached(id);
+  await chrome.storage.local.set({ adopted: id });
+  if (old != null && old !== id) send({ event: 'detached', tabId: old });
+}
+
+// "Stop using this tab": the debugger lets go; the tab stays as it is.
+async function release() {
+  const old = tabId;
+  if (old != null) await detach(old);
+  tabId = null; windowId = null; attached = false; adopted = false;
+  await chrome.storage.local.remove('adopted');
+  if (old != null) send({ event: 'detached', tabId: old });
+}
 
 // Reconnect when the popup says "connect" or the code changes.
 chrome.runtime.onMessage.addListener((m, _s, reply) => {
   if (m && m.type === 'reconnect') {
     if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     backoff = 1000;
-    connect().then(() => reply(status));
+    // Pressing connect here takes the connection back from another extension.
+    chrome.storage.local.remove('standby').then(connect).then(() => reply(status));
     return true;
   }
   if (m && m.type === 'status') { reply(status); return true; }
+  if (m && m.type === 'adopt' && Number.isInteger(m.tabId)) {
+    adopt(m.tabId).then(() => reply({ ok: true }), (e) => reply({ err: String((e && e.message) || e) }));
+    return true;
+  }
+  if (m && m.type === 'release') { release().then(() => reply({ ok: true })); return true; }
   return false;
 });
 

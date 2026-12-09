@@ -24,3 +24,28 @@ document.getElementById('save').addEventListener('click', async () => {
     if (s) show(s);
   });
 });
+
+// "Let Efe use this tab" / "Stop using this tab": the agent works in the tab open here.
+const adoptBtn = document.getElementById('adopt');
+const tabNote = document.getElementById('tabnote');
+
+async function showTab() {
+  const [here] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const { adopted } = await chrome.storage.local.get('adopted');
+  const mine = here && adopted === here.id;
+  adoptBtn.textContent = mine ? 'Stop using this tab' : 'Let Efe use this tab';
+  tabNote.textContent = mine
+    ? 'Efe works in this tab (with your session on this site).'
+    : adopted ? 'Efe works in another of your tabs.' : '';
+  return { here, mine };
+}
+
+adoptBtn.addEventListener('click', async () => {
+  const { here, mine } = await showTab();
+  if (!here) return;
+  const reply = await chrome.runtime.sendMessage(mine ? { type: 'release' } : { type: 'adopt', tabId: here.id });
+  if (reply && reply.err) tabNote.textContent = reply.err;
+  showTab();
+});
+
+showTab();

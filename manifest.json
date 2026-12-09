@@ -1,16 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Efe Chrome Local",
-  "version": "0.1.1",
+  "version": "0.1.5",
   "description": "Lets the efe agent browse in this Chrome (with your sessions). Connects only to the efe daemon on 127.0.0.1.",
   "permissions": [
     "debugger",
-    "tabs",
     "storage",
     "alarms"
-  ],
-  "host_permissions": [
-    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js"
