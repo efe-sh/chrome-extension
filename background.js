@@ -24,6 +24,7 @@ let tabId = null;      // the efe tab
 let windowId = null;   // its window
 let attached = false;  // is chrome.debugger attached
 let adopted = false;   // the efe tab is one of the user's, handed over from the popup
+let groupId = null;    // the "Efe" tab group the efe tab is in (its status in the title)
 let backoff = 1000;
 let refused = false;   // the last connection failed the check
 const STANDBY = 'another Efe extension in this Chrome is connected; press connect to use this one';
@@ -97,7 +98,7 @@ async function connect() {
         backoff = 1000;
         sock.send(JSON.stringify({ auth: 'client', proof: await proof(cfg.token, 'client', String(msg.nonce)) }));
         setStatus(true, `daemon :${cfg.port}`);
-        send({ event: 'hello', can: ['replaced'], info: `efe extension ${chrome.runtime.getManifest().version} · ${navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/)?.[0] || 'Chrome'}` });
+        send({ event: 'hello', can: ['replaced', 'status'], info: `efe extension ${chrome.runtime.getManifest().version} · ${navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/)?.[0] || 'Chrome'}` });
       } else {
         refused = true;
         sock.close();
@@ -163,11 +164,20 @@ async function run(msg) {
       await chrome.tabs.update(id, { active: true });
       return {};
     }
+    case 'status': {
+      // Efe's tab group shows what the agent is doing: Efe ⏳ / Efe ✓ / Efe ✕. At the end
+      // of a turn Efe lets go of the debugger (the yellow bar goes) and the tab stays,
+      // so you can see where the agent ended; its next step picks the tab up again.
+      const id = own(msg.tabId);
+      await showStatus(id, msg.state);
+      if (msg.release) await detach(id);
+      return {};
+    }
     case 'close_tab': {
       if (tabId == null || msg.tabId !== tabId) return {}; // already gone, or not ours
       await detach(msg.tabId);
       // The user's own tab stays open: Efe only lets go of it.
-      if (adopted) { await release(); return {}; }
+      if (adopted) { await ungroup(msg.tabId); await release(); return {}; }
       try { await chrome.tabs.remove(msg.tabId); } catch (_) {}
       if (msg.tabId === tabId) { tabId = null; windowId = null; }
       return {};
@@ -180,6 +190,35 @@ async function run(msg) {
 function own(id) {
   if (tabId == null || id !== tabId) throw new Error('not the efe tab');
   return id;
+}
+
+const STATUS = { working: 'Efe ⏳', done: 'Efe ✓', failed: 'Efe ✕' };
+
+// Puts the efe tab in a red "Efe" tab group titled with its status. A tab of yours that
+// is already in a group of your own stays there (the group isn't renamed).
+async function showStatus(id, state) {
+  const title = STATUS[state];
+  if (!title) return;
+  try {
+    const tab = await chrome.tabs.get(id);
+    let g = tab.groupId;
+    if (g == null || g === -1) {
+      g = await chrome.tabs.group({ tabIds: id, createProperties: { windowId: tab.windowId } });
+    } else if (g !== groupId) {
+      return;
+    }
+    groupId = g;
+    await chrome.tabGroups.update(g, { title, color: 'red' });
+  } catch (_) { /* a group can't be made (e.g. a popup window): no status, nothing else changes */ }
+}
+
+// Takes your tab out of Efe's group when Efe lets go of it.
+async function ungroup(id) {
+  try {
+    const tab = await chrome.tabs.get(id);
+    if (groupId != null && tab.groupId === groupId) await chrome.tabs.ungroup(id);
+  } catch (_) {}
+  groupId = null;
 }
 
 async function tabExists(id) {
@@ -253,10 +292,10 @@ async function adopt(id) {
   if (old != null && old !== id) send({ event: 'detached', tabId: old });
 }
 
-// "Stop using this tab": the debugger lets go; the tab stays as it is.
+// "Stop using this tab": the debugger lets go; the tab stays as it is (out of Efe's group).
 async function release() {
   const old = tabId;
-  if (old != null) await detach(old);
+  if (old != null) { await detach(old); await ungroup(old); }
   tabId = null; windowId = null; attached = false; adopted = false;
   await chrome.storage.local.remove('adopted');
   if (old != null) send({ event: 'detached', tabId: old });

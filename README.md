@@ -68,6 +68,16 @@ While the agent works in your Chrome, the page shows it, so you always know whic
 
 None of it takes your clicks, and the agent doesn't read it as part of the page. It goes away a few seconds after the agent's last step. (Efe's own background Chrome shows none of this: nobody watches it, and its screenshots stay clean.)
 
+The agent's tab also sits in a red **tab group** whose name says how it is going:
+
+| Group | Meaning |
+|---|---|
+| **Efe ⏳** | The agent is working in this tab |
+| **Efe ✓** | The agent finished its turn |
+| **Efe ✕** | The agent's turn failed |
+
+When a turn ends, the tab stays open where the agent left it and the extension lets go of it (Chrome's yellow debugger bar goes away). The agent's next step picks the same tab up again. A tab you handed over that is already in a group of your own stays in your group, and when you take it back it leaves Efe's group.
+
 ### Let Efe use this tab
 
 To have the agent work in a tab you already have open (a page you are on, with what it shows right now), open that tab, click the extension's icon and press **Let Efe use this tab**. The agent's next step happens there. Press **Stop using this tab** to take it back. Efe never closes a tab you handed over; when it is done, it only lets go of it.
@@ -97,6 +107,7 @@ From Efe to the extension:
 | `{"id":n,"cmd":"cdp","tabId":t,"method":"…","params":{…}}` | Runs a DevTools Protocol command in the tab |
 | `{"id":n,"cmd":"capture","tabId":t}` | JPEG of the tab's visible area (fallback screenshot, through the debugger) |
 | `{"id":n,"cmd":"focus","tabId":t}` | Brings the tab's window to the front |
+| `{"id":n,"cmd":"status","tabId":t,"state":"working"\|"done"\|"failed","release":bool}` | Names the tab's group Efe ⏳ / Efe ✓ / Efe ✕; with `release` the debugger lets go and the tab stays (sent only to an extension whose hello lists `status`) |
 | `{"id":n,"cmd":"close_tab","tabId":t}` | Detaches and closes the tab (a tab you handed over is only let go, never closed) |
 | `{"cmd":"ping"}` | Keeps the service worker awake |
 
@@ -107,7 +118,7 @@ From the extension to Efe:
 | `{"id":n,"ok":{…}}` / `{"id":n,"err":"…"}` | The answer to command `n` |
 | `{"event":"cdp","tabId":t,"method":"…","params":{…}}` | A DevTools Protocol event from the tab |
 | `{"event":"detached","tabId":t}` | The debugger was detached, the tab closed, or you handed over another tab or took yours back: Efe asks for the tab again (`ensure_tab`) at its next step |
-| `{"event":"hello","info":"…"}` | Sent on connect: the extension and Chrome versions |
+| `{"event":"hello","info":"…","can":["replaced","status"]}` | Sent on connect: the extension and Chrome versions, and the commands it knows |
 
 ## Privacy and security
 
@@ -133,6 +144,7 @@ What it does with it:
 | Permission | Why |
 |---|---|
 | `debugger` | To drive the agent's tab through the DevTools Protocol: navigate, read, click, type, scroll, run a script, screenshot, and show that Efe is there. It is attached only to the agent's tab. |
+| `tabGroups` | To put the agent's tab in a red group named with its state (Efe ⏳ / Efe ✓ / Efe ✕). Only that group is named; your other groups are never read or changed. |
 | `storage` | To keep the connection code, the connection status shown in the popup, and which tab you handed over. |
 | `alarms` | To wake up every 30 seconds and reconnect to Efe after Chrome suspends the extension or Efe restarts. |
 
