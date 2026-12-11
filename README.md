@@ -48,6 +48,10 @@ With Efe 0.1.3 or newer, there is nothing to do: the extension (0.1.7 on) finds 
 
 The code is the port and access token of the Efe app on this computer. It changes when Efe restarts; paste the new one then.
 
+## Your agents
+
+With Efe 0.1.3 or newer, the extension's window (0.1.9 on) also lists Efe's projects and their agents: the ones waiting for your approval or answer first, then the ones working (with what they are doing), then the most recent (with their last request). Click one and the Efe app comes to the front with that agent open. Approvals are answered in Efe, never from the extension.
+
 ## Under the hood
 
 ```
@@ -127,6 +131,7 @@ From the extension to Efe:
 - It connects **only to `127.0.0.1`**, to the Efe app on the same computer. There is no Efe server in between, and the extension sends nothing anywhere else.
 - Before it obeys anything, Efe has to prove it knows the extension's key (the connection code's token), and the extension proves it in turn. The key itself is never sent. A program that takes Efe's port while Efe is closed is refused. The key is the extension's own: it can't be used to control Efe.
 - It carries out commands only in the one tab it opened itself, in its own window, or in the one tab you handed over with **Let Efe use this tab**. A command for any other tab is refused.
+- The list of agents holds names, states and a short line of text (what an agent does, its last request): no file contents, no secrets. It comes from Efe on this computer and stays in the extension's window.
 - No analytics, no advertising, no remote code.
 - What the agent reads from a page (its text, a screenshot) goes to the Efe app, which gives it to the agent you chose there. That agent sends it to its own model provider, like the rest of what you ask it to work on.
 

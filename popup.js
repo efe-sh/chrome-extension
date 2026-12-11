@@ -61,3 +61,62 @@ adoptBtn.addEventListener('click', async () => {
 });
 
 showTab();
+
+// Efe's projects and agents: working and waiting ones first, each with what it does or
+// its last request. A click shows that agent in Efe's desktop app (approvals are
+// answered there, never here).
+const agentsEl = document.getElementById('agents');
+
+function ago(when) {
+  const t = Date.parse(when);
+  if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.round(h / 24)} d ago`;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function agentRow(p, a) {
+  const b = el('button', 'ag');
+  b.type = 'button';
+  const top = el('div', 'top');
+  top.append(el('span', null, a.name));
+  const st = a.waiting === 'approval' ? ['wait', 'needs your approval']
+    : a.waiting === 'question' ? ['wait', 'asks you something']
+    : a.busy ? ['busy', 'working'] : ['', a.when ? ago(a.when) : 'idle'];
+  top.append(el('span', `st ${st[0]}`, st[1]));
+  b.append(top);
+  const sub = a.busy && a.now ? a.now : a.last;
+  if (sub) b.append(el('div', 'sub', sub));
+  b.title = 'Show in Efe';
+  b.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'open', project: p.id, agent: a.name }, () => window.close());
+  });
+  return b;
+}
+
+async function showAgents() {
+  // The connection's state too: it may have come up after the popup opened.
+  chrome.runtime.sendMessage({ type: 'status' }, (st) => { if (st) show(st) })
+  const r = await chrome.runtime.sendMessage({ type: 'overview' }).catch(() => null);
+  const projects = (r && r.projects) || [];
+  agentsEl.replaceChildren();
+  for (const p of projects) {
+    if (!p.agents || !p.agents.length) continue;
+    agentsEl.append(el('div', 'proj', p.name));
+    for (const a of p.agents) agentsEl.append(agentRow(p, a));
+  }
+  agentsEl.hidden = !agentsEl.childElementCount;
+}
+
+showAgents();
+setInterval(showAgents, 3000);

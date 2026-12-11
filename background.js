@@ -143,12 +143,28 @@ function scheduleReconnect() {
   backoff = Math.min(backoff * 2, 15000);
 }
 
+// The popup's list of agents (Efe 0.1.3 on): asked from Efe, answered by its `overview`.
+// An older Efe doesn't answer; the popup then shows no list.
+const overviewWait = new Map();
+let overviewReq = 0;
+
+function overview() {
+  return new Promise((resolve) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !status.connected) { resolve(null); return; }
+    const req = ++overviewReq;
+    overviewWait.set(req, resolve);
+    send({ event: 'overview', req });
+    setTimeout(() => { if (overviewWait.delete(req)) resolve(null); }, 3000);
+  });
+}
+
 function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
 async function handle(msg) {
   if (msg.cmd === 'ping') return; // stay awake
+  if (msg.cmd === 'overview') { const w = overviewWait.get(msg.req); if (w) { overviewWait.delete(msg.req); w(msg); } return; }
   const id = msg.id;
   try {
     const ok = await run(msg);
@@ -336,6 +352,13 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
     return true;
   }
   if (m && m.type === 'release') { release().then(() => reply({ ok: true })); return true; }
+  if (m && m.type === 'overview') { overview().then(reply); return true; }
+  // A click in the popup's list: Efe's desktop app shows that agent.
+  if (m && m.type === 'open' && typeof m.project === 'string') {
+    send({ event: 'open', project: m.project, agent: typeof m.agent === 'string' ? m.agent : '' });
+    reply({ ok: true });
+    return true;
+  }
   return false;
 });
 
