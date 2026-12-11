@@ -18,13 +18,13 @@ Ask an Efe agent to look something up, and it works in a real Chrome tab while y
 
 With this extension, Efe's agents browse in **your own Chrome**, with the sessions you are already signed in to: an admin dashboard, a staging site, a page behind your company login. Without it, Efe uses a separate Chrome in the background with its own empty profile, so the agent can't get past a sign-in page.
 
-This repository is the open-source build, named **Efe Chrome Local**. The Chrome Web Store has the same code under the name **Efe**. Install whichever you trust; both connect to Efe the same way. Install only one of them: two extensions with the same connection code take the connection from each other.
+This repository is the open-source build of **Efe Chrome Local**, the same code as the [Chrome Web Store listing](https://chromewebstore.google.com/detail/efe-chrome-local/pebjkeaojdlelnlhfkolglndkaackbah). Install it from whichever you trust; both connect to Efe the same way. Install only one copy: two copies with the same connection code take the connection from each other.
 
 The whole extension is the few files in this repository (about 340 lines of JavaScript). You can read all of it.
 
 ## Install
 
-**From the Chrome Web Store:** the easiest way, and it updates itself. *(Link coming once the listing is approved.)*
+**From the Chrome Web Store:** the easiest way, and it updates itself: [Efe Chrome Local on the Chrome Web Store](https://chromewebstore.google.com/detail/efe-chrome-local/pebjkeaojdlelnlhfkolglndkaackbah) → **Add to Chrome**.
 
 **From this repository:**
 
