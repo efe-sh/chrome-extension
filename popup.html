@@ -13,15 +13,21 @@
     button { margin-top: 10px; width: 100%; background: #f5a524; color: #1a1200; border: 0; border-radius: 6px; padding: 8px; font-weight: 600; cursor: pointer; }
     .detail { color: #8a8a8a; font-size: 12px; margin-top: 8px; min-height: 16px; }
     button.second { background: #262626; color: #e6e6e6; font-weight: 500; }
+    button.link { background: none; color: #8a8a8a; font-weight: 400; font-size: 12px; text-decoration: underline; padding: 2px 0; margin-top: 6px; width: auto; }
+    [hidden] { display: none !important; }
     .help { color: #5c5c5c; font-size: 11px; margin-top: 10px; }
   </style>
 </head>
 <body>
   <h1><span id="dot" class="dot"></span> Efe</h1>
-  <label for="code">connection code: only if Efe isn't found by itself (Efe → Settings → Chrome extension)</label>
-  <input id="code" placeholder="e.g. 52314:aOixu…" autocomplete="off" spellcheck="false">
-  <button id="save">connect</button>
   <div id="detail" class="detail"></div>
+  <!-- Only needed when Efe isn't found by itself (an older Efe): folded away while connected that way. -->
+  <div id="manual">
+    <label for="code">connection code (Efe → Settings → Chrome extension)</label>
+    <input id="code" placeholder="e.g. 52314:aOixu…" autocomplete="off" spellcheck="false">
+    <button id="save">connect</button>
+  </div>
+  <button id="usecode" class="link" hidden>use a connection code instead</button>
   <button id="adopt" class="second">Let Efe use this tab</button>
   <div id="tabnote" class="detail"></div>
   <div class="help">The extension only connects to Efe on this machine (127.0.0.1). The agent browses in its own window. It works in one of your tabs only after you press "Let Efe use this tab" there, until you stop it or close the tab.</div>

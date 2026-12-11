@@ -30,8 +30,8 @@ let refused = false;   // the last connection failed the check
 const STANDBY = 'another Efe extension in this Chrome is connected; press connect to use this one';
 let status = { connected: false, detail: 'not connected' };
 
-function setStatus(connected, detail) {
-  status = { connected, detail };
+function setStatus(connected, detail, auto = false) {
+  status = { connected, detail, auto };
   chrome.storage.local.set({ status });
 }
 
@@ -117,7 +117,7 @@ async function connect() {
         trusted = true;
         backoff = 1000;
         sock.send(JSON.stringify({ auth: 'client', proof: await proof(cfg.token, 'client', String(msg.nonce)) }));
-        setStatus(true, cfg.auto ? `connected to Efe by itself (:${cfg.port})` : `daemon :${cfg.port}`);
+        setStatus(true, cfg.auto ? `connected to Efe by itself (:${cfg.port})` : `daemon :${cfg.port}`, !!cfg.auto);
         send({ event: 'hello', can: ['replaced', 'status'], info: `efe extension ${chrome.runtime.getManifest().version} · ${navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/)?.[0] || 'Chrome'}` });
       } else {
         refused = true;

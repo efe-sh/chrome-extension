@@ -3,10 +3,22 @@ const codeEl = document.getElementById('code');
 const dot = document.getElementById('dot');
 const detail = document.getElementById('detail');
 
+const manual = document.getElementById('manual');
+const useCode = document.getElementById('usecode');
+let wantCode = false;
+
 function show(status) {
   dot.classList.toggle('on', !!(status && status.connected));
   detail.textContent = status ? status.detail : '';
+  // Connected by itself: the code isn't needed, so it is folded behind a link.
+  const auto = !!(status && status.connected && status.auto);
+  manual.hidden = auto && !wantCode;
+  useCode.hidden = !auto || wantCode;
 }
+
+useCode.addEventListener('click', () => {
+  wantCode = true; manual.hidden = false; useCode.hidden = true; codeEl.focus();
+});
 
 chrome.storage.local.get(['port', 'token', 'status']).then(({ port, token, status }) => {
   if (port && token) codeEl.value = `${port}:${token}`;
