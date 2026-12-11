@@ -35,7 +35,27 @@ function setStatus(connected, detail) {
   chrome.storage.local.set({ status });
 }
 
+// Efe 0.1.3 on registers itself with Chrome as a native messaging host: it tells this
+// extension its port and token, so no code has to be pasted. A code entered in the
+// popup is used when Efe can't be asked (an older Efe, or Efe on another computer).
+const NATIVE_HOST = 'sh.efe.chrome';
+
+function askEfe() {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendNativeMessage(NATIVE_HOST, { type: 'connect' }, (r) => {
+        if (chrome.runtime.lastError || !r || !r.port || !r.token) resolve(null);
+        else resolve({ port: r.port, token: r.token, auto: true });
+      });
+    } catch (e) {
+      resolve(null);
+    }
+  });
+}
+
 async function config() {
+  const asked = await askEfe();
+  if (asked) return asked;
   const { port, token } = await chrome.storage.local.get(['port', 'token']);
   return port && token ? { port, token } : null;
 }
@@ -71,7 +91,7 @@ async function connect() {
   // Replaced by another extension: stay off until the user presses connect here.
   if ((await chrome.storage.local.get('standby')).standby) { setStatus(false, STANDBY); return; }
   const cfg = await config();
-  if (!cfg) { setStatus(false, 'no connection code entered'); return; }
+  if (!cfg) { setStatus(false, 'Efe was not found: start Efe, or paste its connection code'); scheduleReconnect(); return; }
   const mine = randomHex(32);
   let trusted = false;
   let sock;
@@ -97,7 +117,7 @@ async function connect() {
         trusted = true;
         backoff = 1000;
         sock.send(JSON.stringify({ auth: 'client', proof: await proof(cfg.token, 'client', String(msg.nonce)) }));
-        setStatus(true, `daemon :${cfg.port}`);
+        setStatus(true, cfg.auto ? `connected to Efe by itself (:${cfg.port})` : `daemon :${cfg.port}`);
         send({ event: 'hello', can: ['replaced', 'status'], info: `efe extension ${chrome.runtime.getManifest().version} · ${navigator.userAgent.match(/(Chrome|Edg)\/[\d.]+/)?.[0] || 'Chrome'}` });
       } else {
         refused = true;

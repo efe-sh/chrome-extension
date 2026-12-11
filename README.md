@@ -40,6 +40,8 @@ An extension loaded this way doesn't update itself: download the new version and
 
 ## Connect
 
+With Efe 0.1.3 or newer, there is nothing to do: the extension (0.1.7 on) finds Efe on this computer by itself through Chrome's [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging), and the dot turns green within a few seconds. Efe registers itself with Chrome when it starts (as the host `sh.efe.chrome`), and only this extension may ask it: the Web Store copy, or a copy Efe wrote to `~/.efe/chrome-extension/` (Settings → Chrome extension). A copy loaded from anywhere else connects with the code:
+
 1. Open Efe → Settings → search for "Chrome extension". It shows a **connection code** like `52314:aOix…`.
 2. Click the extension's icon in Chrome's toolbar, paste the code and click **connect**.
 3. The dot turns green and shows `daemon :<port>`.
@@ -146,6 +148,7 @@ What it does with it:
 | `debugger` | To drive the agent's tab through the DevTools Protocol: navigate, read, click, type, scroll, run a script, screenshot, and show that Efe is there. It is attached only to the agent's tab. |
 | `tabGroups` | To put the agent's tab in a red group named with its state (Efe ⏳ / Efe ✓ / Efe ✕). Only that group is named; your other groups are never read or changed. |
 | `storage` | To keep the connection code, the connection status shown in the popup, and which tab you handed over. |
+| `nativeMessaging` | To ask Efe on this computer for its port and the extension's key, so no code has to be pasted. Chrome starts only the `efe` program Efe registered, and only for this extension. |
 | `alarms` | To wake up every 30 seconds and reconnect to Efe after Chrome suspends the extension or Efe restarts. |
 
 Since 0.1.4 it asks for no `tabs` permission and no host permissions (`<all_urls>`): opening, finding, focusing and closing its own tab needs neither, and the debugger works on any site without them.
