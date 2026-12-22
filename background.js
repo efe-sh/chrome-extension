@@ -298,9 +298,11 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   send({ event: 'cdp', tabId: source.tabId, method, params: params || {} });
 });
 
-chrome.debugger.onDetach.addListener((source) => {
+// `reason` says who ended it: "canceled_by_user" is Cancel on Chrome's "started debugging" bar
+// (Efe then stops watching instead of attaching again), "target_closed" the tab going away.
+chrome.debugger.onDetach.addListener((source, reason) => {
   if (source.tabId === tabId) attached = false;
-  send({ event: 'detached', tabId: source.tabId });
+  send({ event: 'detached', tabId: source.tabId, reason: String(reason || '') });
 });
 
 chrome.tabs.onRemoved.addListener((id) => {
